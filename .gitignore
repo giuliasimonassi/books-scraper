@@ -1,0 +1,32 @@
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+service-account*.json
+credentials*.json
+supabase/.temp/
+supabase/.branches/
+
+# Local run state: checkpoints, logs, reports, failed batches, scrape output
+state/
+*.log
+dry-run*.json
+output/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
