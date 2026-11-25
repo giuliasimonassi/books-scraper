@@ -273,3 +273,25 @@ def test_browse_page_escapes_content(tmp_path):
     assert "<script>alert" not in html and "&lt;script&gt;" in html
     assert "javascript:" not in html
     assert "&quot;&gt;&lt;b&gt;" in render_page(books, {"q": '"><b>'}, "test")
+
+
+def test_export_site_embeds_data_safely(tmp_path):
+    from books_scraper.site import build_site
+
+    rows = _mirror_rows()
+    rows[0]["title"] = "</script><script>alert(1)</script>"
+    path = build_site(rows, tmp_path / "site", "2026-01-01T00:00:00+00:00", "test")
+    html = path.read_text(encoding="utf-8")
+    assert "</script><script>alert" not in html
+    data = html.split('<script id="books" type="application/json">')[1].split("</script>")[0]
+    assert len(json.loads(data)) == len(BOOKS)
+    assert json.loads(data)[0]["title"] == "</script><script>alert(1)</script>"
+    assert (tmp_path / "site" / ".nojekyll").exists()
+
+
+def test_export_site_cli(tmp_path):
+    sample = tmp_path / "sample.json"
+    sample.write_text(json.dumps({"rows": _mirror_rows()}, default=str), encoding="utf-8")
+    code = cli.main(["export-site", "--from-json", str(sample), "--out", str(tmp_path / "out"),
+                     "--state-dir", str(tmp_path / "state")])
+    assert code == 0 and (tmp_path / "out" / "index.html").exists()
