@@ -1,10 +1,27 @@
 # books-scraper
 
-Scrapes every book from <https://books.toscrape.com/> and upserts it into a Supabase
-`public.books` table. Built with Python, `httpx`, BeautifulSoup and the official
-Supabase Python client.
+Scrapes every book from <https://books.toscrape.com/>, stores it in a Supabase (PostgreSQL)
+table, and lets you search and filter the books on a local web page.
 
-## What it does
+![The browse interface](docs/browse-screenshot.png)
+
+*The `browse` page, shown here with the five invented sample books from the offline test mirror
+(`tests/mirror_site.py`). With a real import it lists all 1,000 books with their cover images.*
+
+## Purpose
+
+Books to Scrape is a practice site built for scraping. This project collects the whole catalogue
+(title, price, stock, rating, category, description, cover image), stores it in a database
+that can be re-imported safely without duplicates, and presents it through a small web interface
+with search, filters and sorting. It is built with Python, `httpx`, BeautifulSoup and the
+official Supabase Python client.
+
+## Data collection
+
+Data comes from the public sandbox site <https://books.toscrape.com/>, which exists for scraping
+practice. There is no API, so the scraper downloads the HTML pages and parses them.
+
+### How the scraper works
 
 1. Starts at the home page and follows the real **next** pagination links until there are
    none, collecting and de-duplicating every book detail URL (links are resolved with
@@ -21,6 +38,17 @@ Prices are parsed with `Decimal` and sent to Supabase as exact strings (e.g. `"5
 no float rounding happens. Pages come as `text/html` without a charset header but declare UTF-8
 in a `<meta>` tag. The parser respects that tag, so `£` and accented titles decode correctly
 (no `Â£` mojibake).
+
+## Data persistence
+
+- **What:** one row per book in the table `public.books` (fields below).
+- **Where:** a Supabase PostgreSQL database that you create yourself. The schema is in
+  `supabase/migrations/20261118000000_create_books.sql`.
+- **Why a database:** the brief asks for one, and PostgreSQL gives unique constraints (no
+  duplicate books on re-import), exact `NUMERIC` prices and a place the interface can query.
+  Supabase was chosen because it is hosted PostgreSQL with a free tier and no server to run.
+- **Local run state:** checkpoints, logs, reports and failed batches go to `./state/` on your
+  machine so an interrupted run can resume. This folder is git-ignored.
 
 ### Stored fields
 
@@ -42,9 +70,12 @@ in a `<meta>` tag. The parser respects that tag, so `£` and accented titles dec
 | `scraped_at` | UTC time of the latest successful scrape |
 | `created_at` | set by the database on first insert, preserved by a trigger |
 
-## Installation
+## Setup
 
-Requires Python 3.10+.
+### Installation
+
+Requires Python 3.10+. Dependencies (`requirements.txt`): `httpx`, `beautifulsoup4`, `supabase`,
+`python-dotenv`. Development tools (`requirements-dev.txt`) add `pytest` and `ruff`.
 
 ```bash
 git clone <your-repo-url> books-scraper
@@ -54,9 +85,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Supabase setup
-
-### 1. Create the table
+### Supabase: create the table
 
 Run the migration `supabase/migrations/20261118000000_create_books.sql` with **one** of these:
 
@@ -78,7 +107,7 @@ no policies**, and `anon`/`authenticated` privileges are revoked, so the table i
 readable. Only the service role, which bypasses RLS, can read and write it. To expose it
 later, add an explicit policy.
 
-### 2. Credentials
+### Supabase: credentials
 
 ```bash
 cp .env.example .env
@@ -88,7 +117,29 @@ Fill in `SUPABASE_URL` (`https://<project-ref>.supabase.co`) and `SUPABASE_SERVI
 (Project Settings → API keys: the `service_role` key or a `sb_secret_…` secret key). Variables
 already set in your shell override `.env`. The key is never logged. Keep it server-side only.
 
-## Commands
+## User interaction
+
+The project is used from the command line, and the results are viewed in the browser.
+
+### Try it without a database
+
+```bash
+python -m books_scraper dry-run --limit 20 --output sample.json   # scrape 20 books, no DB
+python -m books_scraper browse --from-json sample.json            # open http://127.0.0.1:8000
+```
+
+### Browse the imported books
+
+```bash
+python -m books_scraper browse            # reads public.books from Supabase
+```
+
+This starts a local web server on `127.0.0.1` (port 8000, change with `--port`). The page has
+a title search, category and minimum-rating filters, an "in stock only" option, and sorting by
+title, price or rating. Each book links to its page on the original site. The Supabase key is
+used only by the Python server and never reaches the browser. Stop it with Ctrl+C.
+
+### All commands
 
 All commands are run from the project root. State (checkpoint, logs, reports, failed batches)
 goes to `./state/`, which is git-ignored.
@@ -100,6 +151,7 @@ goes to `./state/`, which is git-ignored.
 | 3. Resume an interrupted run | `python -m books_scraper resume` |
 | 4. Retry failed URLs | `python -m books_scraper retry-failed` |
 | Verify what is in Supabase | `python -m books_scraper verify` |
+| Browse the books in a local web page | `python -m books_scraper browse` (or `--from-json sample.json`) |
 
 Useful options for every command: `--delay 0.3` (seconds before each request),
 `--concurrency 3` (max 8), `--timeout 20`, `--max-retries 5`, `--batch-size 100`,
@@ -187,7 +239,66 @@ books_scraper/
   checkpoint.py   resumable JSON checkpoint (atomic writes)
   db.py           Supabase upsert and verification queries
   verify.py       database-vs-website verification
+  browse.py       local web interface (search, filter, sort)
   config.py       settings and credential loading
 supabase/migrations/20261118000000_create_books.sql
 tests/
 ```
+
+## Learning
+
+**What I learned**
+
+- *Scraping without an API.* The data only exists as HTML, so the scraper follows the real
+  "next" links page by page and reads each field from a known place (the `<h1>`, the product
+  table, the `star-rating` CSS class). The listing pages shorten long titles, so the full title
+  has to come from each book's own page.
+- *Character encoding.* The site sends no charset in its HTTP header and declares UTF-8 only in
+  a `<meta>` tag. Decoding the bytes the wrong way turns `£` into `Â£`. Handing the raw bytes
+  to BeautifulSoup, which reads the `<meta>` tag, fixes this.
+- *Safe re-imports.* Rows are upserted by UPC, so running the import twice updates the
+  existing rows instead of duplicating them. A URL only counts as done after Supabase confirms
+  the write, so an interrupted run can resume without losing or repeating books.
+- *Keeping a secret secret.* The Supabase service-role key bypasses row-level security, so it
+  lives in a git-ignored `.env` file (with a placeholder `.env.example` in the repo) and in
+  GitHub Actions secrets. It is never logged and never sent to the browser.
+
+**A challenge and how I approached it**
+
+When I checked my repository against the submission requirements, two problems showed up.
+First, all the code was on an unmerged branch (`feature/books-scraper`), so `main`, the branch a
+grader sees, contained only a `.gitignore`. Second, the brief asks for the data to be presented
+"through an interface of your choice", and the project only had command-line tools for scraping
+and verifying. I merged the branch into `main` and added the `browse` command. It is a small
+local web page built with Python's standard library, so it needs no new dependencies. Because it
+can also read the JSON file written by `dry-run --output`, anyone can try the interface without
+creating a Supabase project. Tests cover the filtering, the sorting and HTML escaping, so book
+titles cannot inject HTML into the page.
+
+## Limitations and assistance
+
+**Limitations**
+
+- The full import and the `browse` command against Supabase need your own Supabase project and
+  service-role key. Without them, `dry-run` and `browse --from-json` still work.
+- The table is deliberately not publicly readable (row-level security on, no policies), so the
+  interface runs locally rather than as a public website.
+- The parser is written for books.toscrape.com's current HTML. If the site's layout changed,
+  the selectors in `parse.py` would need updating.
+- Cover images are stored as URLs, not downloaded.
+- `browse` loads all books into memory and filters them in Python. That is fine for 1,000 books,
+  but a much larger catalogue would need filtering in the database.
+- The screenshot above uses invented sample data from the offline test mirror, because the
+  environment that produced it could not reach the live site.
+
+**Assistance**
+
+- **AI:** the code, tests, database migration, GitHub Actions workflows and documentation were
+  written with **Claude Code** (Anthropic's Claude), working from my instructions. The commits
+  are marked with a `Co-Authored-By: Claude` trailer.
+- **My role:** I described what to build and directed the work in Claude Code, checked the
+  result against the course requirements, decided what to fix, and ran the publication audit
+  (see `AUDIT.md`).
+- **Libraries:** httpx, Beautiful Soup 4, supabase-py, python-dotenv, pytest and ruff.
+- **No code was copied from tutorials.** The test mirror's book data is invented, not copied from
+  the site.
