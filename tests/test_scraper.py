@@ -236,3 +236,40 @@ def test_missing_credentials_message(tmp_path, monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
     assert cli.main(["run", "--state-dir", str(tmp_path), "--env-file", ""]) == 2
+
+
+# ---------------------------------------------------------------------- browse
+
+
+def _mirror_rows():
+    pages = site()
+    return [parse_book(pages[f"/catalogue/{b.slug}/index.html"],
+                       BASE + f"catalogue/{b.slug}/index.html", "text/html").to_row() for b in BOOKS]
+
+
+def test_browse_filters_and_sorts():
+    from books_scraper.browse import filter_books
+
+    rows = _mirror_rows()
+    assert [r["title"] for r in filter_books(rows, {"category": "Poetry"})] == [
+        "Fifth Book", "The Garden of Small Hours"]
+    assert {r["rating"] for r in filter_books(rows, {"min_rating": "4"})} == {4, 5}
+    by_price = filter_books(rows, {"sort": "price_desc"})
+    assert by_price[0]["upc"] == "bb22cc33dd44ee55"  # £1,053.60
+    assert filter_books(rows, {"q": "GARDEN"})[0]["title"] == "The Garden of Small Hours"
+    assert filter_books(rows, {"min_rating": "abc"}) == filter_books(rows, {})
+
+
+def test_browse_page_escapes_content(tmp_path):
+    from books_scraper.browse import load_from_json, render_page
+
+    rows = _mirror_rows()
+    rows[0]["title"] = "<script>alert(1)</script>"
+    rows[0]["image_url"] = "javascript:alert(1)"
+    path = tmp_path / "sample.json"
+    path.write_text(json.dumps({"rows": rows}, default=str), encoding="utf-8")
+    books = load_from_json(path)
+    html = render_page(books, {}, "test")
+    assert "<script>alert" not in html and "&lt;script&gt;" in html
+    assert "javascript:" not in html
+    assert "&quot;&gt;&lt;b&gt;" in render_page(books, {"q": '"><b>'}, "test")
