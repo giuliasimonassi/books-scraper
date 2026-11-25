@@ -30,3 +30,6 @@ build/
 .vscode/
 .idea/
 .DS_Store
+
+# Static site built by export-site
+site/

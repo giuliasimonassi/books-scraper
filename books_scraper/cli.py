@@ -1,4 +1,4 @@
-"""Command line interface: dry-run, run, resume, retry-failed, verify, browse."""
+"""Command line interface: dry-run, run, resume, retry-failed, verify, browse, export-site."""
 
 from __future__ import annotations
 
@@ -62,6 +62,12 @@ def build_parser() -> argparse.ArgumentParser:
     br.add_argument("--from-json", type=Path,
                     help="read books from a dry-run --output file instead of Supabase (no credentials)")
     br.add_argument("--port", type=int, default=8000, help="local port (default 8000)")
+
+    ex = sub.add_parser("export-site", parents=[common],
+                        help="write a static web page of the books (e.g. for GitHub Pages)")
+    ex.add_argument("--from-json", type=Path,
+                    help="read books from a dry-run --output file instead of Supabase")
+    ex.add_argument("--out", type=Path, default=Path("site"), help="output folder (default: ./site)")
     return parser
 
 
@@ -209,29 +215,49 @@ async def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_browse(args: argparse.Namespace) -> int:
-    from books_scraper.browse import COLUMNS, load_from_json, serve
+    from books_scraper.browse import serve
 
-    if args.from_json:
-        books, label = load_from_json(args.from_json), f"file {args.from_json.name}"
-    else:
-        from books_scraper.db import SupabaseBookStore
-
-        store = SupabaseBookStore(load_supabase_settings(args.env_file))
-        books, label = store.fetch_for_source(args.start_url, COLUMNS), "Supabase table public.books"
+    books, label = _load_books(args)
     if not books:
         log.warning("No books found in %s. Run `run` (or `dry-run --output`) first.", label)
     serve(books, label, args.port)
     return EXIT_OK
 
 
+def _load_books(args: argparse.Namespace) -> tuple[list[dict], str]:
+    from books_scraper.browse import COLUMNS, load_from_json
+
+    if args.from_json:
+        return load_from_json(args.from_json), f"file {args.from_json.name}"
+    from books_scraper.db import SupabaseBookStore
+
+    store = SupabaseBookStore(load_supabase_settings(args.env_file))
+    return store.fetch_for_source(args.start_url, COLUMNS), "Supabase table public.books"
+
+
+def cmd_export_site(args: argparse.Namespace) -> int:
+    from books_scraper.site import build_site
+
+    books, label = _load_books(args)
+    if not books:
+        log.error("No books found in %s; nothing to export.", label)
+        return EXIT_INCOMPLETE
+    path = build_site(books, args.out, utc_now(), "books.toscrape.com")
+    log.info("Wrote %d books to %s", len(books), path)
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    setup_logging(args.state_dir, args.verbose, to_file=args.command not in ("dry-run", "browse"))
+    no_log_file = ("dry-run", "browse", "export-site")
+    setup_logging(args.state_dir, args.verbose, to_file=args.command not in no_log_file)
     signal.signal(signal.SIGTERM, _raise_interrupt)
     checkpoint_path = args.state_dir / "checkpoint.json"
     try:
         if args.command == "browse":
             return cmd_browse(args)
+        if args.command == "export-site":
+            return cmd_export_site(args)
         if args.command == "dry-run":
             return asyncio.run(cmd_dry_run(args))
         if args.command == "verify":
