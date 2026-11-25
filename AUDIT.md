@@ -79,3 +79,10 @@ again. This file is sanitized: it contains no secret values or personal data.
   Supabase dashboard. The audit only covers the Git repository.
 - The repository settings on GitHub (visibility, Actions secrets) are outside the files checked.
 - Finding no issues does not prove the project is safe.
+
+## Follow-up check: GitHub Pages workflow (25 November 2026)
+
+A workflow was added to publish the project on GitHub Pages (`.github/workflows/pages.yml`).
+I re-checked it for publication risks: it uses no repository secrets, its permissions are
+limited to `contents: read`, `pages: write` and `id-token: write`, and only build output is
+published. The page is built from a public scrape of the sandbox site, never from Supabase, so the database stays private. All book data is inserted into the page as text, not HTML (covered by a test). `site/` is git-ignored. No new issues were found.

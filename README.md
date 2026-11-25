@@ -3,6 +3,9 @@
 Scrapes every book from <https://books.toscrape.com/>, stores it in a Supabase (PostgreSQL)
 table, and lets you search and filter the books on a local web page.
 
+**Live demo:** <https://giuliasimonassi.github.io/books-scraper/>. The full catalogue is scraped by
+GitHub Actions and published as a static page (see "Online version" below).
+
 ![The browse interface](docs/browse-screenshot.png)
 
 *The `browse` page, shown here with the five invented sample books from the offline test mirror
@@ -139,6 +142,18 @@ a title search, category and minimum-rating filters, an "in stock only" option, 
 title, price or rating. Each book links to its page on the original site. The Supabase key is
 used only by the Python server and never reaches the browser. Stop it with Ctrl+C.
 
+### Online version (GitHub Pages)
+
+The workflow `.github/workflows/pages.yml` scrapes the whole catalogue with `dry-run` (no
+database and no secrets), turns it into one static page with `export-site`, and publishes it
+on GitHub Pages. It runs on every push to `main`, every Monday, and on demand. To build the same
+page locally:
+
+```bash
+python -m books_scraper dry-run --limit 1000 --output books.json
+python -m books_scraper export-site --from-json books.json --out site   # open site/index.html
+```
+
 ### All commands
 
 All commands are run from the project root. State (checkpoint, logs, reports, failed batches)
@@ -152,6 +167,7 @@ goes to `./state/`, which is git-ignored.
 | 4. Retry failed URLs | `python -m books_scraper retry-failed` |
 | Verify what is in Supabase | `python -m books_scraper verify` |
 | Browse the books in a local web page | `python -m books_scraper browse` (or `--from-json sample.json`) |
+| Build a static page of the books | `python -m books_scraper export-site --from-json books.json` |
 
 Useful options for every command: `--delay 0.3` (seconds before each request),
 `--concurrency 3` (max 8), `--timeout 20`, `--max-retries 5`, `--batch-size 100`,
@@ -240,6 +256,7 @@ books_scraper/
   db.py           Supabase upsert and verification queries
   verify.py       database-vs-website verification
   browse.py       local web interface (search, filter, sort)
+  site.py         static version of the interface for GitHub Pages
   config.py       settings and credential loading
 supabase/migrations/20261118000000_create_books.sql
 tests/
@@ -281,8 +298,9 @@ titles cannot inject HTML into the page.
 
 - The full import and the `browse` command against Supabase need your own Supabase project and
   service-role key. Without them, `dry-run` and `browse --from-json` still work.
-- The table is deliberately not publicly readable (row-level security on, no policies), so the
-  interface runs locally rather than as a public website.
+- The Supabase table is deliberately not publicly readable (row-level security on, no
+  policies). The public GitHub Pages version is therefore built from a fresh scrape, not from the
+  database, and it is a snapshot that refreshes weekly.
 - The parser is written for books.toscrape.com's current HTML. If the site's layout changed,
   the selectors in `parse.py` would need updating.
 - Cover images are stored as URLs, not downloaded.
