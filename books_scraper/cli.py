@@ -1,4 +1,4 @@
-"""Command line interface: dry-run, run, resume, retry-failed, verify."""
+"""Command line interface: dry-run, run, resume, retry-failed, verify, browse."""
 
 from __future__ import annotations
 
@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     ver = sub.add_parser("verify", parents=[common], help="check imported rows against the website")
     ver.add_argument("--sample", type=int, default=15, help="books to re-check field by field")
+
+    br = sub.add_parser("browse", parents=[common],
+                        help="open a local web page to search, filter and sort the books")
+    br.add_argument("--from-json", type=Path,
+                    help="read books from a dry-run --output file instead of Supabase (no credentials)")
+    br.add_argument("--port", type=int, default=8000, help="local port (default 8000)")
     return parser
 
 
@@ -202,12 +208,30 @@ async def cmd_verify(args: argparse.Namespace) -> int:
     return EXIT_OK if report["ok"] else EXIT_INCOMPLETE
 
 
+def cmd_browse(args: argparse.Namespace) -> int:
+    from books_scraper.browse import COLUMNS, load_from_json, serve
+
+    if args.from_json:
+        books, label = load_from_json(args.from_json), f"file {args.from_json.name}"
+    else:
+        from books_scraper.db import SupabaseBookStore
+
+        store = SupabaseBookStore(load_supabase_settings(args.env_file))
+        books, label = store.fetch_for_source(args.start_url, COLUMNS), "Supabase table public.books"
+    if not books:
+        log.warning("No books found in %s. Run `run` (or `dry-run --output`) first.", label)
+    serve(books, label, args.port)
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    setup_logging(args.state_dir, args.verbose, to_file=args.command != "dry-run")
+    setup_logging(args.state_dir, args.verbose, to_file=args.command not in ("dry-run", "browse"))
     signal.signal(signal.SIGTERM, _raise_interrupt)
     checkpoint_path = args.state_dir / "checkpoint.json"
     try:
+        if args.command == "browse":
+            return cmd_browse(args)
         if args.command == "dry-run":
             return asyncio.run(cmd_dry_run(args))
         if args.command == "verify":
