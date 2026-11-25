@@ -1,0 +1,51 @@
+# Scrapes the full catalogue and publishes the static browse page on GitHub Pages
+# at https://<user>.github.io/books-scraper/
+# The scrape uses dry-run (no database), so no Supabase secrets are involved.
+# One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
+name: Deploy book browser to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # refresh every Monday
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Scrape the catalogue (no database writes)
+        run: python -m books_scraper dry-run --limit 1000 --output books.json > /dev/null
+      - name: Build the static page
+        run: python -m books_scraper export-site --from-json books.json --out site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
