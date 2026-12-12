@@ -71,7 +71,9 @@ again. This file is sanitized: it contains no secret values or personal data.
 - The live site and Supabase could not be reached from the audit environment, so a full import
   and `verify` against a real database were not run during this audit. CI runs a live dry run
   on every push.
-- The screenshot uses invented sample data from the offline test mirror.
+- The first screenshot used invented sample data from the offline test mirror. On 12 December
+  2026 it was replaced with a screenshot of the live GitHub Pages site (1,000 real books),
+  cropped so that no browser tabs or other personal content are visible.
 
 ## Could not verify
 
