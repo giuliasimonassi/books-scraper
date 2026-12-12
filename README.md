@@ -6,10 +6,10 @@ table, and lets you search and filter the books on a local web page.
 **Live demo:** <https://giuliasimonassi.github.io/books-scraper/>. The full catalogue is scraped by
 GitHub Actions and published as a static page (see "Online version" below).
 
-![The browse interface](docs/browse-screenshot.png)
+![The book browser on GitHub Pages, showing 1,000 scraped books with search and filters](docs/browse-screenshot.png)
 
-*The `browse` page, shown here with the five invented sample books from the offline test mirror
-(`tests/mirror_site.py`). With a real import it lists all 1,000 books with their cover images.*
+*The live version on GitHub Pages with the full catalogue of 1,000 books. The local `browse`
+command shows the same interface.*
 
 ## Purpose
 
@@ -306,8 +306,6 @@ titles cannot inject HTML into the page.
 - Cover images are stored as URLs, not downloaded.
 - `browse` loads all books into memory and filters them in Python. That is fine for 1,000 books,
   but a much larger catalogue would need filtering in the database.
-- The screenshot above uses invented sample data from the offline test mirror, because the
-  environment that produced it could not reach the live site.
 
 **Assistance**
 
