@@ -309,10 +309,15 @@ titles cannot inject HTML into the page.
 
 **Assistance**
 
-- **AI:** the code, tests, database migration, GitHub Actions workflows and documentation were
+- **ChatGPT (prompt writing):** before starting this project, I described to ChatGPT what I
+  wanted to achieve and asked it to turn that into a detailed prompt for Claude Code (Claude Opus
+  5.5). The prompt set out the goal, the steps I wanted followed and the output I expected. I
+  then used it to start the work in Claude Code.
+- **Claude Code (building):** the code, tests, database migration, GitHub Actions workflows and documentation were
   written with **Claude Code** (Anthropic's Claude), working from my instructions. The commits
   are marked with a `Co-Authored-By: Claude` trailer.
-- **My role:** I described what to build and directed the work in Claude Code, checked the
+- **My role:** I described what to build (first to ChatGPT, to prepare the prompt) and
+  directed the work in Claude Code, checked the
   result against the course requirements, decided what to fix, and ran the publication audit
   (see `AUDIT.md`).
 - **Libraries:** httpx, Beautiful Soup 4, supabase-py, python-dotenv, pytest and ruff.
